@@ -1,10 +1,10 @@
-# Active Context: Next.js Starter Template
+# Active Context: Music Transcription App
 
 ## Current State
 
-**Template Status**: ✅ Ready for development
+**App Status**: ✅ MVP Complete - Music Transcription Web App
 
-The template is a clean Next.js 16 starter with TypeScript and Tailwind CSS 4. It's ready for AI-assisted expansion to build any type of application.
+A music transcription app that converts music links (YouTube, Spotify, Apple Music, Instagram) into playable sheet music for guitar. Built with Next.js 16, TypeScript, and Tailwind CSS 4.
 
 ## Recently Completed
 
@@ -12,25 +12,34 @@ The template is a clean Next.js 16 starter with TypeScript and Tailwind CSS 4. I
 - [x] TypeScript configuration with strict mode
 - [x] Tailwind CSS 4 integration
 - [x] ESLint configuration
-- [x] Memory bank documentation
-- [x] Recipe system for common features
+- [x] Screen 1: Upload/Entry page with link input and platform logos
+- [x] Screen 2: Instrument selection page (Guitar)
+- [x] Screen 3: Transcription trigger page
+- [x] Screen 4: Sheet music view with timing bars and Simple/Sheet Music toggle
+- [x] Complete user flow from upload to sheet music display
+- [x] Responsive design with purple/blue gradient theme
 
 ## Current Structure
 
 | File/Directory | Purpose | Status |
 |----------------|---------|--------|
-| `src/app/page.tsx` | Home page | ✅ Ready |
+| `src/app/page.tsx` | Upload/Entry screen | ✅ Complete |
+| `src/app/instrument/page.tsx` | Instrument selection | ✅ Complete |
+| `src/app/transcribe/page.tsx` | Transcription trigger | ✅ Complete |
+| `src/app/sheet-music/page.tsx` | Sheet music display | ✅ Complete |
 | `src/app/layout.tsx` | Root layout | ✅ Ready |
 | `src/app/globals.css` | Global styles | ✅ Ready |
-| `.kilocode/` | AI context & recipes | ✅ Ready |
 
 ## Current Focus
 
-The template is ready. Next steps depend on user requirements:
+MVP is complete with 4-screen user flow:
+1. Upload music link → 2. Select instrument → 3. Generate sheet music → 4. View results
 
-1. What type of application to build
-2. What features are needed
-3. Design/branding preferences
+Next steps for enhancement:
+- Backend integration for actual music transcription
+- Real audio processing
+- Additional instruments beyond guitar
+- User accounts and saved transcriptions
 
 ## Quick Start Guide
 
@@ -85,3 +94,4 @@ export async function GET() {
 | Date | Changes |
 |------|---------|
 | Initial | Template created with base setup |
+| 2026-02-11 | Built music transcription app MVP with 4-screen flow, timing bars, and sheet music toggle |
