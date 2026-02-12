@@ -455,12 +455,15 @@ export default function PracticePage() {
                   }`}
                 >
                   <div className="flex items-center gap-4 flex-1">
-                    <div className="w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center font-bold">
-                      {6 - index}
-                    </div>
                     <div className="text-left flex-1">
                       <div className="text-lg font-bold">{tuning.string}</div>
-                      <div className="text-white/60 text-sm">{tuning.frequency.toFixed(2)} Hz</div>
+                      <div className="text-white/60 text-sm">
+                        {isTunerActive ? (
+                          <span className="font-semibold text-white/90">{tuning.note}</span>
+                        ) : (
+                          `${tuning.frequency.toFixed(2)} Hz`
+                        )}
+                      </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
