@@ -13,10 +13,12 @@ export default function PracticePage() {
   const [detectedFrequency, setDetectedFrequency] = useState<number | null>(null);
   const [closestString, setClosestString] = useState<number | null>(null);
   const [tuningAccuracy, setTuningAccuracy] = useState<number>(0); // -50 to +50 cents
+  const [audioLevel, setAudioLevel] = useState<number>(0); // Visual feedback for audio input
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
   const animationFrameRef = useRef<number | null>(null);
+  const playbackContextRef = useRef<AudioContext | null>(null);
 
   // Guitar tuning notes (standard tuning)
   const tuningNotes = [
@@ -72,6 +74,64 @@ export default function PracticePage() {
     ],
   };
 
+  // Play reference tone for tuning
+  const playReferenceTone = (frequency: number) => {
+    if (!playbackContextRef.current) {
+      playbackContextRef.current = new AudioContext();
+    }
+
+    const context = playbackContextRef.current;
+    const now = context.currentTime;
+
+    // Create realistic guitar tone with harmonics
+    const fundamentalGain = context.createGain();
+    const harmonic2Gain = context.createGain();
+    const harmonic3Gain = context.createGain();
+    const masterGain = context.createGain();
+
+    const fundamental = context.createOscillator();
+    const harmonic2 = context.createOscillator();
+    const harmonic3 = context.createOscillator();
+
+    fundamental.frequency.value = frequency;
+    harmonic2.frequency.value = frequency * 2;
+    harmonic3.frequency.value = frequency * 3;
+
+    fundamental.type = "triangle";
+    harmonic2.type = "sine";
+    harmonic3.type = "sine";
+
+    fundamental.connect(fundamentalGain);
+    harmonic2.connect(harmonic2Gain);
+    harmonic3.connect(harmonic3Gain);
+
+    fundamentalGain.connect(masterGain);
+    harmonic2Gain.connect(masterGain);
+    harmonic3Gain.connect(masterGain);
+
+    const filter = context.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 2000;
+    masterGain.connect(filter);
+    filter.connect(context.destination);
+
+    fundamentalGain.gain.value = 0.4;
+    harmonic2Gain.gain.value = 0.2;
+    harmonic3Gain.gain.value = 0.1;
+
+    masterGain.gain.setValueAtTime(0, now);
+    masterGain.gain.linearRampToValueAtTime(0.5, now + 0.01);
+    masterGain.gain.exponentialRampToValueAtTime(0.01, now + 1.5);
+
+    fundamental.start(now);
+    harmonic2.start(now);
+    harmonic3.start(now);
+
+    fundamental.stop(now + 1.5);
+    harmonic2.stop(now + 1.5);
+    harmonic3.stop(now + 1.5);
+  };
+
   // Stop tuner
   const stopTuner = () => {
     if (animationFrameRef.current) {
@@ -87,11 +147,15 @@ export default function PracticePage() {
     setDetectedFrequency(null);
     setClosestString(null);
     setTuningAccuracy(0);
+    setAudioLevel(0);
   };
 
   useEffect(() => {
     return () => {
       stopTuner();
+      if (playbackContextRef.current) {
+        playbackContextRef.current.close();
+      }
     };
   }, []);
 
@@ -176,6 +240,14 @@ export default function PracticePage() {
     const bufferLength = analyser.fftSize;
     const buffer = new Float32Array(bufferLength);
     analyser.getFloatTimeDomainData(buffer);
+
+    // Calculate audio level for visual feedback
+    let sum = 0;
+    for (let i = 0; i < buffer.length; i++) {
+      sum += buffer[i] * buffer[i];
+    }
+    const rms = Math.sqrt(sum / buffer.length);
+    setAudioLevel(Math.min(rms * 10, 1)); // Normalize to 0-1
 
     const frequency = detectPitch(buffer, audioContextRef.current.sampleRate);
     
@@ -326,6 +398,19 @@ export default function PracticePage() {
                 )}
               </div>
 
+              {/* Audio level indicator */}
+              {isTunerActive && (
+                <div className="mb-6">
+                  <div className="text-xs text-white/50 mb-2 text-center">Audio Input Level</div>
+                  <div className="h-2 bg-white/10 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-green-400 to-blue-500 transition-all duration-100"
+                      style={{ width: `${audioLevel * 100}%` }}
+                    ></div>
+                  </div>
+                </div>
+              )}
+
               {/* Visual tuning meter */}
               {isTunerActive && (
                 <div className="relative h-16 bg-white/10 rounded-full overflow-hidden">
@@ -334,10 +419,11 @@ export default function PracticePage() {
                   </div>
                   {closestString !== null && (
                     <div
-                      className="absolute top-0 h-full w-2 bg-yellow-400 transition-all duration-100"
+                      className="absolute top-0 h-full w-2 transition-all duration-100"
                       style={{
                         left: `calc(50% + ${Math.max(-50, Math.min(50, tuningAccuracy))}%)`,
-                        transform: 'translateX(-50%)'
+                        transform: 'translateX(-50%)',
+                        backgroundColor: Math.abs(tuningAccuracy) < 5 ? '#4ade80' : Math.abs(tuningAccuracy) < 15 ? '#fbbf24' : '#f87171'
                       }}
                     ></div>
                   )}
@@ -360,18 +446,27 @@ export default function PracticePage() {
                       : "bg-white/5 border-white/10"
                   }`}
                 >
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-4 flex-1">
                     <div className="w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center font-bold">
                       {6 - index}
                     </div>
-                    <div className="text-left">
+                    <div className="text-left flex-1">
                       <div className="text-lg font-bold">{tuning.string}</div>
                       <div className="text-white/60 text-sm">{tuning.frequency.toFixed(2)} Hz</div>
                     </div>
                   </div>
-                  {closestString === index && isTunerActive && (
-                    <div className="text-2xl">🎯</div>
-                  )}
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={() => playReferenceTone(tuning.frequency)}
+                      className="px-4 py-2 bg-purple-600 hover:bg-purple-700 rounded-lg text-sm font-medium transition-colors"
+                      title="Play reference tone"
+                    >
+                      🔊 Play
+                    </button>
+                    {closestString === index && isTunerActive && (
+                      <div className="text-2xl">🎯</div>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>

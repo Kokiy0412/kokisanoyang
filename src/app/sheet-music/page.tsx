@@ -63,27 +63,86 @@ export default function SheetMusicPage() {
     };
   }, []);
 
-  // Play a single note
+  // Play a single note with realistic guitar sound
   const playNote = (frequency: number, duration: number) => {
     if (!audioContextRef.current) return;
 
     const context = audioContextRef.current;
-    const oscillator = context.createOscillator();
-    const gainNode = context.createGain();
+    const now = context.currentTime;
 
-    oscillator.connect(gainNode);
-    gainNode.connect(context.destination);
+    // Create multiple oscillators for harmonics (more realistic guitar sound)
+    const fundamentalGain = context.createGain();
+    const harmonic2Gain = context.createGain();
+    const harmonic3Gain = context.createGain();
+    const harmonic4Gain = context.createGain();
 
-    oscillator.frequency.value = frequency;
-    oscillator.type = "sine";
+    // Master gain for overall volume control
+    const masterGain = context.createGain();
 
-    // Envelope for more natural sound
-    gainNode.gain.setValueAtTime(0, context.currentTime);
-    gainNode.gain.linearRampToValueAtTime(0.3, context.currentTime + 0.01);
-    gainNode.gain.exponentialRampToValueAtTime(0.01, context.currentTime + duration);
+    // Create oscillators for fundamental and harmonics
+    const fundamental = context.createOscillator();
+    const harmonic2 = context.createOscillator();
+    const harmonic3 = context.createOscillator();
+    const harmonic4 = context.createOscillator();
 
-    oscillator.start(context.currentTime);
-    oscillator.stop(context.currentTime + duration);
+    // Set frequencies (fundamental + harmonics)
+    fundamental.frequency.value = frequency;
+    harmonic2.frequency.value = frequency * 2;
+    harmonic3.frequency.value = frequency * 3;
+    harmonic4.frequency.value = frequency * 4;
+
+    // Use triangle wave for more guitar-like tone
+    fundamental.type = "triangle";
+    harmonic2.type = "sine";
+    harmonic3.type = "sine";
+    harmonic4.type = "sine";
+
+    // Connect oscillators to their gain nodes
+    fundamental.connect(fundamentalGain);
+    harmonic2.connect(harmonic2Gain);
+    harmonic3.connect(harmonic3Gain);
+    harmonic4.connect(harmonic4Gain);
+
+    // Connect all gains to master gain
+    fundamentalGain.connect(masterGain);
+    harmonic2Gain.connect(masterGain);
+    harmonic3Gain.connect(masterGain);
+    harmonic4Gain.connect(masterGain);
+
+    // Add a low-pass filter for warmth
+    const filter = context.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 2000;
+    filter.Q.value = 1;
+
+    // Connect master gain through filter to destination
+    masterGain.connect(filter);
+    filter.connect(context.destination);
+
+    // Set harmonic levels (fundamental is loudest, harmonics decrease)
+    fundamentalGain.gain.value = 0.4;
+    harmonic2Gain.gain.value = 0.2;
+    harmonic3Gain.gain.value = 0.1;
+    harmonic4Gain.gain.value = 0.05;
+
+    // Guitar-like envelope: quick attack, sustain, then decay
+    masterGain.gain.setValueAtTime(0, now);
+    masterGain.gain.linearRampToValueAtTime(0.8, now + 0.005); // Fast attack
+    masterGain.gain.linearRampToValueAtTime(0.6, now + 0.05); // Slight decay
+    masterGain.gain.linearRampToValueAtTime(0.5, now + duration * 0.7); // Sustain
+    masterGain.gain.exponentialRampToValueAtTime(0.01, now + duration); // Release
+
+    // Start all oscillators
+    fundamental.start(now);
+    harmonic2.start(now);
+    harmonic3.start(now);
+    harmonic4.start(now);
+
+    // Stop all oscillators
+    fundamental.stop(now + duration);
+    harmonic2.stop(now + duration);
+    harmonic3.stop(now + duration);
+    harmonic4.stop(now + duration);
   };
 
   // Play sequence of notes
