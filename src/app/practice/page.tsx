@@ -19,6 +19,7 @@ export default function PracticePage() {
   const micStreamRef = useRef<MediaStream | null>(null);
   const animationFrameRef = useRef<number | null>(null);
   const playbackContextRef = useRef<AudioContext | null>(null);
+  const frameCountRef = useRef<number>(0); // Count frames for 1-second updates
 
   // Guitar tuning notes (standard tuning)
   const tuningNotes = [
@@ -241,7 +242,7 @@ export default function PracticePage() {
     const buffer = new Float32Array(bufferLength);
     analyser.getFloatTimeDomainData(buffer);
 
-    // Calculate audio level for visual feedback
+    // Calculate audio level for visual feedback (update continuously)
     let sum = 0;
     for (let i = 0; i < buffer.length; i++) {
       sum += buffer[i] * buffer[i];
@@ -249,19 +250,25 @@ export default function PracticePage() {
     const rms = Math.sqrt(sum / buffer.length);
     setAudioLevel(Math.min(rms * 10, 1)); // Normalize to 0-1
 
-    const frequency = detectPitch(buffer, audioContextRef.current.sampleRate);
-    
-    if (frequency && frequency > 50 && frequency < 1000) {
-      setDetectedFrequency(frequency);
-      const result = findClosestString(frequency);
-      if (result) {
-        setClosestString(result.index);
-        setTuningAccuracy(result.cents);
+    // Only update tuning feedback every 1 second (approximately 60 frames at 60fps)
+    frameCountRef.current++;
+    if (frameCountRef.current >= 60) {
+      frameCountRef.current = 0;
+
+      const frequency = detectPitch(buffer, audioContextRef.current.sampleRate);
+      
+      if (frequency && frequency > 50 && frequency < 1000) {
+        setDetectedFrequency(frequency);
+        const result = findClosestString(frequency);
+        if (result) {
+          setClosestString(result.index);
+          setTuningAccuracy(result.cents);
+        }
+      } else {
+        setDetectedFrequency(null);
+        setClosestString(null);
+        setTuningAccuracy(0);
       }
-    } else {
-      setDetectedFrequency(null);
-      setClosestString(null);
-      setTuningAccuracy(0);
     }
 
     animationFrameRef.current = requestAnimationFrame(analyzeAudio);
@@ -283,6 +290,7 @@ export default function PracticePage() {
       source.connect(analyserRef.current);
       
       setIsTunerActive(true);
+      frameCountRef.current = 0; // Reset frame counter
       analyzeAudio();
     } catch (error) {
       console.error("Error accessing microphone:", error);
