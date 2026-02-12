@@ -6,11 +6,17 @@ import { useState, useRef, useEffect } from "react";
 export default function PracticePage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"tuner" | "scales">("tuner");
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [currentNoteIndex, setCurrentNoteIndex] = useState(-1);
   const [selectedScale, setSelectedScale] = useState<string | null>(null);
+  
+  // Tuner state
+  const [isTunerActive, setIsTunerActive] = useState(false);
+  const [detectedFrequency, setDetectedFrequency] = useState<number | null>(null);
+  const [closestString, setClosestString] = useState<number | null>(null);
+  const [tuningAccuracy, setTuningAccuracy] = useState<number>(0); // -50 to +50 cents
   const audioContextRef = useRef<AudioContext | null>(null);
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const animationFrameRef = useRef<number | null>(null);
 
   // Guitar tuning notes (standard tuning)
   const tuningNotes = [
@@ -25,119 +31,217 @@ export default function PracticePage() {
   // Practice scales
   const scales = {
     "C Major": [
-      { note: "C", frequency: 261.63, fret: "3" },
-      { note: "D", frequency: 293.66, fret: "5" },
-      { note: "E", frequency: 329.63, fret: "7" },
-      { note: "F", frequency: 349.23, fret: "8" },
-      { note: "G", frequency: 392.0, fret: "10" },
-      { note: "A", frequency: 440.0, fret: "12" },
-      { note: "B", frequency: 493.88, fret: "14" },
-      { note: "C", frequency: 523.25, fret: "15" },
+      { note: "C", duration: 1, fret: "3", frequency: 261.63 },
+      { note: "D", duration: 1, fret: "5", frequency: 293.66 },
+      { note: "E", duration: 1, fret: "7", frequency: 329.63 },
+      { note: "F", duration: 1, fret: "8", frequency: 349.23 },
+      { note: "G", duration: 1, fret: "10", frequency: 392.0 },
+      { note: "A", duration: 1, fret: "12", frequency: 440.0 },
+      { note: "B", duration: 1, fret: "14", frequency: 493.88 },
+      { note: "C", duration: 1, fret: "15", frequency: 523.25 },
     ],
     "A Minor": [
-      { note: "A", frequency: 220.0, fret: "5" },
-      { note: "B", frequency: 246.94, fret: "7" },
-      { note: "C", frequency: 261.63, fret: "8" },
-      { note: "D", frequency: 293.66, fret: "10" },
-      { note: "E", frequency: 329.63, fret: "12" },
-      { note: "F", frequency: 349.23, fret: "13" },
-      { note: "G", frequency: 392.0, fret: "15" },
-      { note: "A", frequency: 440.0, fret: "17" },
+      { note: "A", duration: 1, fret: "5", frequency: 220.0 },
+      { note: "B", duration: 1, fret: "7", frequency: 246.94 },
+      { note: "C", duration: 1, fret: "8", frequency: 261.63 },
+      { note: "D", duration: 1, fret: "10", frequency: 293.66 },
+      { note: "E", duration: 1, fret: "12", frequency: 329.63 },
+      { note: "F", duration: 1, fret: "13", frequency: 349.23 },
+      { note: "G", duration: 1, fret: "15", frequency: 392.0 },
+      { note: "A", duration: 1, fret: "17", frequency: 440.0 },
     ],
     "G Major": [
-      { note: "G", frequency: 196.0, fret: "3" },
-      { note: "A", frequency: 220.0, fret: "5" },
-      { note: "B", frequency: 246.94, fret: "7" },
-      { note: "C", frequency: 261.63, fret: "8" },
-      { note: "D", frequency: 293.66, fret: "10" },
-      { note: "E", frequency: 329.63, fret: "12" },
-      { note: "F#", frequency: 369.99, fret: "14" },
-      { note: "G", frequency: 392.0, fret: "15" },
+      { note: "G", duration: 1, fret: "3", frequency: 196.0 },
+      { note: "A", duration: 1, fret: "5", frequency: 220.0 },
+      { note: "B", duration: 1, fret: "7", frequency: 246.94 },
+      { note: "C", duration: 1, fret: "8", frequency: 261.63 },
+      { note: "D", duration: 1, fret: "10", frequency: 293.66 },
+      { note: "E", duration: 1, fret: "12", frequency: 329.63 },
+      { note: "F#", duration: 1, fret: "14", frequency: 369.99 },
+      { note: "G", duration: 1, fret: "15", frequency: 392.0 },
     ],
     "E Minor": [
-      { note: "E", frequency: 164.81, fret: "0" },
-      { note: "F#", frequency: 184.99, fret: "2" },
-      { note: "G", frequency: 196.0, fret: "3" },
-      { note: "A", frequency: 220.0, fret: "5" },
-      { note: "B", frequency: 246.94, fret: "7" },
-      { note: "C", frequency: 261.63, fret: "8" },
-      { note: "D", frequency: 293.66, fret: "10" },
-      { note: "E", frequency: 329.63, fret: "12" },
+      { note: "E", duration: 1, fret: "0", frequency: 164.81 },
+      { note: "F#", duration: 1, fret: "2", frequency: 184.99 },
+      { note: "G", duration: 1, fret: "3", frequency: 196.0 },
+      { note: "A", duration: 1, fret: "5", frequency: 220.0 },
+      { note: "B", duration: 1, fret: "7", frequency: 246.94 },
+      { note: "C", duration: 1, fret: "8", frequency: 261.63 },
+      { note: "D", duration: 1, fret: "10", frequency: 293.66 },
+      { note: "E", duration: 1, fret: "12", frequency: 329.63 },
     ],
+  };
+
+  // Stop tuner
+  const stopTuner = () => {
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+    }
+    if (micStreamRef.current) {
+      micStreamRef.current.getTracks().forEach(track => track.stop());
+    }
+    if (audioContextRef.current) {
+      audioContextRef.current.close();
+    }
+    setIsTunerActive(false);
+    setDetectedFrequency(null);
+    setClosestString(null);
+    setTuningAccuracy(0);
   };
 
   useEffect(() => {
     return () => {
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-      }
-      if (audioContextRef.current) {
-        audioContextRef.current.close();
-      }
+      stopTuner();
     };
   }, []);
 
-  const playNote = (frequency: number, duration: number = 1.5) => {
-    if (!audioContextRef.current) {
+  // Pitch detection using autocorrelation
+  const detectPitch = (buffer: Float32Array, sampleRate: number): number | null => {
+    // Find the fundamental frequency using autocorrelation
+    const SIZE = buffer.length;
+    const MAX_SAMPLES = Math.floor(SIZE / 2);
+    let best_offset = -1;
+    let best_correlation = 0;
+    let rms = 0;
+
+    // Calculate RMS (root mean square) to detect if there's enough signal
+    for (let i = 0; i < SIZE; i++) {
+      const val = buffer[i];
+      rms += val * val;
+    }
+    rms = Math.sqrt(rms / SIZE);
+    
+    // If signal is too weak, return null
+    if (rms < 0.01) return null;
+
+    // Autocorrelation
+    let lastCorrelation = 1;
+    for (let offset = 1; offset < MAX_SAMPLES; offset++) {
+      let correlation = 0;
+      for (let i = 0; i < MAX_SAMPLES; i++) {
+        correlation += Math.abs(buffer[i] - buffer[i + offset]);
+      }
+      correlation = 1 - correlation / MAX_SAMPLES;
+      
+      if (correlation > 0.9 && correlation > lastCorrelation) {
+        const foundGoodCorrelation = correlation > best_correlation;
+        if (foundGoodCorrelation) {
+          best_correlation = correlation;
+          best_offset = offset;
+        }
+      }
+      lastCorrelation = correlation;
+    }
+
+    if (best_correlation > 0.01 && best_offset !== -1) {
+      const fundamentalFreq = sampleRate / best_offset;
+      return fundamentalFreq;
+    }
+    return null;
+  };
+
+  // Convert frequency to cents difference from target
+  const frequencyToCents = (detected: number, target: number): number => {
+    return 1200 * Math.log2(detected / target);
+  };
+
+  // Find closest string to detected frequency
+  const findClosestString = (frequency: number): { index: number; cents: number } | null => {
+    if (!frequency) return null;
+    
+    let closestIndex = 0;
+    let smallestDiff = Infinity;
+    
+    tuningNotes.forEach((tuning, index) => {
+      const cents = Math.abs(frequencyToCents(frequency, tuning.frequency));
+      if (cents < smallestDiff) {
+        smallestDiff = cents;
+        closestIndex = index;
+      }
+    });
+    
+    // Only return if within reasonable range (within 50 cents)
+    if (smallestDiff < 50) {
+      const cents = frequencyToCents(frequency, tuningNotes[closestIndex].frequency);
+      return { index: closestIndex, cents };
+    }
+    return null;
+  };
+
+  // Analyze audio from microphone
+  const analyzeAudio = () => {
+    if (!analyserRef.current || !audioContextRef.current) return;
+
+    const analyser = analyserRef.current;
+    const bufferLength = analyser.fftSize;
+    const buffer = new Float32Array(bufferLength);
+    analyser.getFloatTimeDomainData(buffer);
+
+    const frequency = detectPitch(buffer, audioContextRef.current.sampleRate);
+    
+    if (frequency && frequency > 50 && frequency < 1000) {
+      setDetectedFrequency(frequency);
+      const result = findClosestString(frequency);
+      if (result) {
+        setClosestString(result.index);
+        setTuningAccuracy(result.cents);
+      }
+    } else {
+      setDetectedFrequency(null);
+      setClosestString(null);
+      setTuningAccuracy(0);
+    }
+
+    animationFrameRef.current = requestAnimationFrame(analyzeAudio);
+  };
+
+  // Start tuner with microphone access
+  const startTuner = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      micStreamRef.current = stream;
+
       audioContextRef.current = new AudioContext();
+      const source = audioContextRef.current.createMediaStreamSource(stream);
+      
+      analyserRef.current = audioContextRef.current.createAnalyser();
+      analyserRef.current.fftSize = 2048;
+      analyserRef.current.smoothingTimeConstant = 0.8;
+      
+      source.connect(analyserRef.current);
+      
+      setIsTunerActive(true);
+      analyzeAudio();
+    } catch (error) {
+      console.error("Error accessing microphone:", error);
+      alert("Could not access microphone. Please grant permission and try again.");
     }
-
-    const context = audioContextRef.current;
-    const oscillator = context.createOscillator();
-    const gainNode = context.createGain();
-
-    oscillator.frequency.value = frequency;
-    oscillator.type = "sine";
-
-    gainNode.gain.setValueAtTime(0, context.currentTime);
-    gainNode.gain.linearRampToValueAtTime(0.3, context.currentTime + 0.01);
-    gainNode.gain.exponentialRampToValueAtTime(
-      0.01,
-      context.currentTime + duration
-    );
-
-    oscillator.connect(gainNode);
-    gainNode.connect(context.destination);
-
-    oscillator.start(context.currentTime);
-    oscillator.stop(context.currentTime + duration);
   };
 
-  const playTuningNote = (frequency: number) => {
-    playNote(frequency, 2);
+  // Navigate to sheet music with scale data
+  const practiceScale = (scaleName: string) => {
+    const scaleData = scales[scaleName as keyof typeof scales];
+    // Store scale data in sessionStorage to pass to sheet music page
+    sessionStorage.setItem('practiceScale', JSON.stringify({
+      name: scaleName,
+      notes: scaleData
+    }));
+    router.push('/sheet-music?practice=true');
   };
 
-  const playScale = (scaleName: string) => {
-    if (isPlaying) {
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-      }
-      setIsPlaying(false);
-      setCurrentNoteIndex(-1);
-      return;
-    }
-
-    setSelectedScale(scaleName);
-    setIsPlaying(true);
-    const scaleNotes = scales[scaleName as keyof typeof scales];
-
-    const playSequence = (index: number = 0) => {
-      if (index >= scaleNotes.length) {
-        setIsPlaying(false);
-        setCurrentNoteIndex(-1);
-        return;
-      }
-
-      setCurrentNoteIndex(index);
-      playNote(scaleNotes[index].frequency, 0.8);
-
-      timeoutRef.current = setTimeout(() => {
-        playSequence(index + 1);
-      }, 800);
-    };
-
-    playSequence();
+  // Get tuning status color and message
+  const getTuningStatus = () => {
+    if (!isTunerActive) return { color: "text-white/50", message: "Click Start to begin tuning" };
+    if (closestString === null) return { color: "text-yellow-400", message: "Play a string..." };
+    
+    const cents = Math.abs(tuningAccuracy);
+    if (cents < 5) return { color: "text-green-400", message: "Perfect! ✓" };
+    if (cents < 15) return { color: "text-green-300", message: "Very close!" };
+    if (cents < 30) return { color: "text-yellow-400", message: tuningAccuracy > 0 ? "Too high ↓" : "Too low ↑" };
+    return { color: "text-red-400", message: tuningAccuracy > 0 ? "Much too high ↓↓" : "Much too low ↑↑" };
   };
+
+  const tuningStatus = getTuningStatus();
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-purple-900 via-blue-900 to-indigo-900 text-white p-8">
@@ -181,41 +285,105 @@ export default function PracticePage() {
         {activeTab === "tuner" && (
           <div className="bg-white/10 backdrop-blur-lg rounded-2xl p-8">
             <h2 className="text-3xl font-bold mb-6">
-              Standard Guitar Tuning
+              Chromatic Guitar Tuner
             </h2>
             <p className="text-white/70 mb-8">
-              Click each string to hear the correct tuning note. Match your
-              guitar strings to these sounds.
+              Play each string on your guitar and watch the tuner detect the pitch in real-time.
             </p>
 
-            <div className="grid gap-4">
-              {tuningNotes.map((tuning, index) => (
+            {/* Tuner Control */}
+            <div className="flex justify-center mb-8">
+              {!isTunerActive ? (
                 <button
+                  onClick={startTuner}
+                  className="px-12 py-6 bg-green-600 hover:bg-green-700 rounded-xl font-bold text-2xl transition-all shadow-lg hover:scale-105"
+                >
+                  🎤 Start Tuner
+                </button>
+              ) : (
+                <button
+                  onClick={stopTuner}
+                  className="px-12 py-6 bg-red-600 hover:bg-red-700 rounded-xl font-bold text-2xl transition-all shadow-lg hover:scale-105"
+                >
+                  ⏹️ Stop Tuner
+                </button>
+              )}
+            </div>
+
+            {/* Tuning Display */}
+            <div className="bg-black/30 rounded-2xl p-8 mb-8">
+              <div className="text-center mb-6">
+                <div className={`text-6xl font-bold mb-4 ${tuningStatus.color}`}>
+                  {closestString !== null ? tuningNotes[closestString].note : "—"}
+                </div>
+                <div className={`text-2xl font-semibold ${tuningStatus.color}`}>
+                  {tuningStatus.message}
+                </div>
+                {detectedFrequency && (
+                  <div className="text-white/50 text-sm mt-2">
+                    {detectedFrequency.toFixed(1)} Hz
+                  </div>
+                )}
+              </div>
+
+              {/* Visual tuning meter */}
+              {isTunerActive && (
+                <div className="relative h-16 bg-white/10 rounded-full overflow-hidden">
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="w-1 h-full bg-white/50"></div>
+                  </div>
+                  {closestString !== null && (
+                    <div
+                      className="absolute top-0 h-full w-2 bg-yellow-400 transition-all duration-100"
+                      style={{
+                        left: `calc(50% + ${Math.max(-50, Math.min(50, tuningAccuracy))}%)`,
+                        transform: 'translateX(-50%)'
+                      }}
+                    ></div>
+                  )}
+                  <div className="absolute inset-0 flex items-center justify-between px-4 text-xs text-white/50">
+                    <span>♭ Flat</span>
+                    <span>♯ Sharp</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* String Reference */}
+            <div className="grid gap-3">
+              {tuningNotes.map((tuning, index) => (
+                <div
                   key={index}
-                  onClick={() => playTuningNote(tuning.frequency)}
-                  className="flex items-center justify-between p-6 bg-white/5 hover:bg-white/10 rounded-xl transition-all hover:scale-102 border border-white/10"
+                  className={`flex items-center justify-between p-4 rounded-xl transition-all border-2 ${
+                    closestString === index && isTunerActive
+                      ? "bg-blue-600/30 border-blue-400 scale-105"
+                      : "bg-white/5 border-white/10"
+                  }`}
                 >
                   <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-blue-600 rounded-full flex items-center justify-center font-bold text-xl">
+                    <div className="w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center font-bold">
                       {6 - index}
                     </div>
                     <div className="text-left">
-                      <div className="text-xl font-bold">{tuning.string}</div>
-                      <div className="text-white/60">{tuning.note}</div>
+                      <div className="text-lg font-bold">{tuning.string}</div>
+                      <div className="text-white/60 text-sm">{tuning.frequency.toFixed(2)} Hz</div>
                     </div>
                   </div>
-                  <div className="text-3xl">🎵</div>
-                </button>
+                  {closestString === index && isTunerActive && (
+                    <div className="text-2xl">🎯</div>
+                  )}
+                </div>
               ))}
             </div>
 
             <div className="mt-8 p-6 bg-blue-600/20 rounded-xl border border-blue-400/30">
               <h3 className="font-bold text-lg mb-2">💡 Tuning Tips</h3>
               <ul className="text-white/80 space-y-2">
-                <li>• Start with the 6th string (thickest) and work your way down</li>
-                <li>• Turn the tuning peg slowly while listening carefully</li>
-                <li>• If the pitch is too low, tighten the string</li>
-                <li>• If the pitch is too high, loosen the string</li>
+                <li>• Pluck one string at a time clearly</li>
+                <li>• Tune in a quiet environment for best results</li>
+                <li>• If the pitch is too low (♭), tighten the string</li>
+                <li>• If the pitch is too high (♯), loosen the string</li>
+                <li>• Aim for the green &quot;Perfect!&quot; indicator</li>
               </ul>
             </div>
           </div>
@@ -226,20 +394,15 @@ export default function PracticePage() {
           <div className="bg-white/10 backdrop-blur-lg rounded-2xl p-8">
             <h2 className="text-3xl font-bold mb-6">Practice Scales</h2>
             <p className="text-white/70 mb-8">
-              Select a scale to practice. Click Play to hear the scale, then
-              try playing along on your guitar!
+              Select a scale to practice. You&apos;ll see the notes on sheet music and can play along!
             </p>
 
-            <div className="grid md:grid-cols-2 gap-6 mb-8">
+            <div className="grid md:grid-cols-2 gap-6">
               {Object.keys(scales).map((scaleName) => (
                 <button
                   key={scaleName}
-                  onClick={() => playScale(scaleName)}
-                  className={`p-6 rounded-xl transition-all border-2 ${
-                    selectedScale === scaleName && isPlaying
-                      ? "bg-green-600 border-green-400 scale-105"
-                      : "bg-white/5 hover:bg-white/10 border-white/10 hover:border-white/30"
-                  }`}
+                  onClick={() => practiceScale(scaleName)}
+                  className="p-6 rounded-xl transition-all border-2 bg-white/5 hover:bg-white/10 border-white/10 hover:border-blue-400 hover:scale-105"
                 >
                   <div className="flex items-center justify-between">
                     <div className="text-left">
@@ -249,50 +412,28 @@ export default function PracticePage() {
                       <div className="text-white/60">
                         {scales[scaleName as keyof typeof scales].length} notes
                       </div>
+                      <div className="text-sm text-white/50 mt-2">
+                        Click to view on sheet music &rarr;
+                      </div>
                     </div>
                     <div className="text-4xl">
-                      {selectedScale === scaleName && isPlaying ? "⏸️" : "▶️"}
+                      🎼
                     </div>
                   </div>
                 </button>
               ))}
             </div>
 
-            {/* Scale Visualization */}
-            {selectedScale && (
-              <div className="bg-white/5 rounded-xl p-6 border border-white/10">
-                <h3 className="text-2xl font-bold mb-4">{selectedScale} Scale</h3>
-                <div className="flex flex-wrap gap-3">
-                  {scales[selectedScale as keyof typeof scales].map(
-                    (note, index) => (
-                      <div
-                        key={index}
-                        className={`px-6 py-4 rounded-lg font-bold transition-all ${
-                          currentNoteIndex === index && isPlaying
-                            ? "bg-yellow-500 text-black scale-110"
-                            : "bg-white/10"
-                        }`}
-                      >
-                        <div className="text-2xl">{note.note}</div>
-                        <div className="text-sm text-white/60">
-                          Fret {note.fret}
-                        </div>
-                      </div>
-                    )
-                  )}
-                </div>
-
-                <div className="mt-6 p-4 bg-purple-600/20 rounded-lg border border-purple-400/30">
-                  <h4 className="font-bold mb-2">🎸 Practice Tips</h4>
-                  <ul className="text-white/80 space-y-1 text-sm">
-                    <li>• Start slowly and focus on clean notes</li>
-                    <li>• Use alternate picking (down-up-down-up)</li>
-                    <li>• Practice ascending and descending</li>
-                    <li>• Gradually increase your speed as you improve</li>
-                  </ul>
-                </div>
-              </div>
-            )}
+            <div className="mt-8 p-6 bg-purple-600/20 rounded-xl border border-purple-400/30">
+              <h3 className="font-bold text-lg mb-2">🎸 Practice Tips</h3>
+              <ul className="text-white/80 space-y-2">
+                <li>• Start slowly and focus on clean notes</li>
+                <li>• Use alternate picking (down-up-down-up)</li>
+                <li>• Practice ascending and descending</li>
+                <li>• Gradually increase your speed as you improve</li>
+                <li>• Use the sheet music view to see timing and notes</li>
+              </ul>
+            </div>
           </div>
         )}
       </div>

@@ -1,18 +1,20 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 export default function SheetMusicPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [viewMode, setViewMode] = useState<"simple" | "sheet">("simple");
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentNoteIndex, setCurrentNoteIndex] = useState(-1);
+  const [practiceScaleName, setPracticeScaleName] = useState<string | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Mock data for demonstration
-  const timingBars = [
+  // Default mock data for demonstration
+  const defaultTimingBars = [
     { note: "E", duration: 2, fret: "0", frequency: 329.63 }, // E4
     { note: "A", duration: 2, fret: "0", frequency: 440.00 }, // A4
     { note: "D", duration: 1, fret: "0", frequency: 293.66 }, // D4
@@ -22,6 +24,30 @@ export default function SheetMusicPage() {
     { note: "A", duration: 1, fret: "2", frequency: 440.00 }, // A4
     { note: "D", duration: 1, fret: "0", frequency: 293.66 }, // D4
   ];
+
+  const [timingBars, setTimingBars] = useState(defaultTimingBars);
+
+  // Load practice scale from sessionStorage if coming from practice mode
+  useEffect(() => {
+    const isPracticeMode = searchParams.get('practice') === 'true';
+    if (isPracticeMode) {
+      const scaleData = sessionStorage.getItem('practiceScale');
+      if (scaleData) {
+        try {
+          const parsed = JSON.parse(scaleData);
+          // Use a microtask to avoid setState during render
+          Promise.resolve().then(() => {
+            setPracticeScaleName(parsed.name);
+            setTimingBars(parsed.notes);
+          });
+          // Clear the session storage after loading
+          sessionStorage.removeItem('practiceScale');
+        } catch (error) {
+          console.error('Error loading practice scale:', error);
+        }
+      }
+    }
+  }, [searchParams]);
 
   // Initialize audio context
   useEffect(() => {
@@ -142,12 +168,19 @@ E|-----------------
       <div className="bg-white shadow-sm border-b border-gray-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex items-center justify-between">
-            <button
-              onClick={() => router.push("/")}
-              className="text-gray-600 hover:text-gray-800 transition-colors font-medium"
-            >
-              ← New Song
-            </button>
+            <div className="flex items-center gap-4">
+              <button
+                onClick={() => practiceScaleName ? router.push("/practice") : router.push("/")}
+                className="text-gray-600 hover:text-gray-800 transition-colors font-medium"
+              >
+                {practiceScaleName ? "← Back to Practice" : "← New Song"}
+              </button>
+              {practiceScaleName && (
+                <div className="px-4 py-2 bg-purple-100 text-purple-700 rounded-lg font-semibold">
+                  🎸 {practiceScaleName} Scale
+                </div>
+              )}
+            </div>
             
             {/* View Toggle */}
             <div className="flex items-center gap-2 bg-gray-100 rounded-lg p-1">
