@@ -8,7 +8,6 @@ export default function SheetMusicPage() {
   const [viewMode, setViewMode] = useState<"simple" | "sheet">("simple");
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentNoteIndex, setCurrentNoteIndex] = useState(-1);
-  const [isPracticeMode, setIsPracticeMode] = useState(false);
   const audioContextRef = useRef<AudioContext | null>(null);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -132,9 +131,9 @@ E|-----------------
     URL.revokeObjectURL(url);
   };
 
-  // Toggle practice mode
+  // Toggle practice mode - navigate to practice page
   const togglePracticeMode = () => {
-    setIsPracticeMode(!isPracticeMode);
+    router.push("/practice");
   };
 
   return (
@@ -203,12 +202,6 @@ E|-----------------
                 </>
               )}
             </button>
-            
-            {isPracticeMode && (
-              <div className="px-4 py-2 bg-green-100 text-green-700 rounded-lg font-medium">
-                Practice Mode Active
-              </div>
-            )}
           </div>
         </div>
 
@@ -356,21 +349,17 @@ E|-----------------
 
         {/* Action Buttons */}
         <div className="mt-8 flex gap-4 justify-center">
-          <button 
+          <button
             onClick={downloadPDF}
             className="px-6 py-3 bg-white border-2 border-purple-600 text-purple-600 font-semibold rounded-xl hover:bg-purple-50 transition-colors"
           >
             Download PDF
           </button>
-          <button 
+          <button
             onClick={togglePracticeMode}
-            className={`px-6 py-3 font-semibold rounded-xl transition-colors shadow-lg ${
-              isPracticeMode
-                ? "bg-green-600 text-white hover:bg-green-700"
-                : "bg-purple-600 text-white hover:bg-purple-700"
-            }`}
+            className="px-6 py-3 bg-purple-600 text-white font-semibold rounded-xl hover:bg-purple-700 transition-colors shadow-lg"
           >
-            {isPracticeMode ? "Exit Practice Mode" : "Practice Mode"}
+            Practice Mode
           </button>
         </div>
       </div>
