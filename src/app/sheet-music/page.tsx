@@ -1,23 +1,141 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 
 export default function SheetMusicPage() {
   const router = useRouter();
   const [viewMode, setViewMode] = useState<"simple" | "sheet">("simple");
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentNoteIndex, setCurrentNoteIndex] = useState(-1);
+  const [isPracticeMode, setIsPracticeMode] = useState(false);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Mock data for demonstration
   const timingBars = [
-    { note: "E", duration: 2, fret: "0" },
-    { note: "A", duration: 2, fret: "0" },
-    { note: "D", duration: 1, fret: "0" },
-    { note: "G", duration: 1, fret: "0" },
-    { note: "B", duration: 2, fret: "2" },
-    { note: "E", duration: 2, fret: "3" },
-    { note: "A", duration: 1, fret: "2" },
-    { note: "D", duration: 1, fret: "0" },
+    { note: "E", duration: 2, fret: "0", frequency: 329.63 }, // E4
+    { note: "A", duration: 2, fret: "0", frequency: 440.00 }, // A4
+    { note: "D", duration: 1, fret: "0", frequency: 293.66 }, // D4
+    { note: "G", duration: 1, fret: "0", frequency: 392.00 }, // G4
+    { note: "B", duration: 2, fret: "2", frequency: 493.88 }, // B4
+    { note: "E", duration: 2, fret: "3", frequency: 659.25 }, // E5
+    { note: "A", duration: 1, fret: "2", frequency: 440.00 }, // A4
+    { note: "D", duration: 1, fret: "0", frequency: 293.66 }, // D4
   ];
+
+  // Initialize audio context
+  useEffect(() => {
+    audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
+    
+    return () => {
+      if (audioContextRef.current) {
+        audioContextRef.current.close();
+      }
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+      }
+    };
+  }, []);
+
+  // Play a single note
+  const playNote = (frequency: number, duration: number) => {
+    if (!audioContextRef.current) return;
+
+    const context = audioContextRef.current;
+    const oscillator = context.createOscillator();
+    const gainNode = context.createGain();
+
+    oscillator.connect(gainNode);
+    gainNode.connect(context.destination);
+
+    oscillator.frequency.value = frequency;
+    oscillator.type = "sine";
+
+    // Envelope for more natural sound
+    gainNode.gain.setValueAtTime(0, context.currentTime);
+    gainNode.gain.linearRampToValueAtTime(0.3, context.currentTime + 0.01);
+    gainNode.gain.exponentialRampToValueAtTime(0.01, context.currentTime + duration);
+
+    oscillator.start(context.currentTime);
+    oscillator.stop(context.currentTime + duration);
+  };
+
+  // Play sequence of notes
+  const playSequence = (startIndex: number = 0) => {
+    if (startIndex >= timingBars.length) {
+      setIsPlaying(false);
+      setCurrentNoteIndex(-1);
+      return;
+    }
+
+    const currentBar = timingBars[startIndex];
+    setCurrentNoteIndex(startIndex);
+    playNote(currentBar.frequency, currentBar.duration);
+
+    timeoutRef.current = setTimeout(() => {
+      playSequence(startIndex + 1);
+    }, currentBar.duration * 1000);
+  };
+
+  // Handle play/pause
+  const togglePlayback = () => {
+    if (isPlaying) {
+      // Pause
+      setIsPlaying(false);
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+      }
+      setCurrentNoteIndex(-1);
+    } else {
+      // Play
+      setIsPlaying(true);
+      playSequence(0);
+    }
+  };
+
+  // Handle individual note click
+  const handleNoteClick = (index: number) => {
+    const bar = timingBars[index];
+    playNote(bar.frequency, bar.duration);
+    setCurrentNoteIndex(index);
+    setTimeout(() => {
+      if (!isPlaying) setCurrentNoteIndex(-1);
+    }, bar.duration * 1000);
+  };
+
+  // Download PDF
+  const downloadPDF = () => {
+    // Create a simple text representation for demo
+    const content = `
+Music Transcription - Guitar Tab
+
+${timingBars.map((bar, i) => `${i + 1}. ${bar.note} - Fret ${bar.fret} - ${bar.duration}s`).join('\n')}
+
+Guitar Tab:
+e|--0--3--0--------
+B|--------2--0------
+G|--0--------0------
+D|--0--------------
+A|--0--2-----------
+E|-----------------
+    `.trim();
+
+    const blob = new Blob([content], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'sheet-music.txt';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  // Toggle practice mode
+  const togglePracticeMode = () => {
+    setIsPracticeMode(!isPracticeMode);
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-purple-50 to-blue-50">
@@ -27,7 +145,7 @@ export default function SheetMusicPage() {
           <div className="flex items-center justify-between">
             <button
               onClick={() => router.push("/")}
-              className="text-gray-600 hover:text-gray-800 transition-colors"
+              className="text-gray-600 hover:text-gray-800 transition-colors font-medium"
             >
               ← New Song
             </button>
@@ -61,6 +179,39 @@ export default function SheetMusicPage() {
 
       {/* Main Content */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Playback Controls */}
+        <div className="bg-white rounded-2xl shadow-xl p-6 mb-6">
+          <div className="flex items-center justify-center gap-4">
+            <button
+              onClick={togglePlayback}
+              className="flex items-center gap-2 px-8 py-4 bg-purple-600 text-white font-semibold rounded-xl hover:bg-purple-700 transition-colors shadow-lg"
+            >
+              {isPlaying ? (
+                <>
+                  <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+                    <rect x="6" y="4" width="4" height="16" />
+                    <rect x="14" y="4" width="4" height="16" />
+                  </svg>
+                  Pause
+                </>
+              ) : (
+                <>
+                  <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                  Play
+                </>
+              )}
+            </button>
+            
+            {isPracticeMode && (
+              <div className="px-4 py-2 bg-green-100 text-green-700 rounded-lg font-medium">
+                Practice Mode Active
+              </div>
+            )}
+          </div>
+        </div>
+
         <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
           {/* Timing Bars Section */}
           <div className={`p-8 border-b border-gray-200 ${viewMode === "sheet" ? "bg-gray-50" : ""}`}>
@@ -79,12 +230,21 @@ export default function SheetMusicPage() {
                     style={{ flex: bar.duration }}
                   >
                     {/* Note Block */}
-                    <div className="bg-purple-500 hover:bg-purple-600 rounded-lg p-4 transition-colors cursor-pointer shadow-md">
-                      <div className="text-white text-center">
+                    <button
+                      onClick={() => handleNoteClick(index)}
+                      className={`w-full rounded-lg p-4 transition-all cursor-pointer shadow-md ${
+                        currentNoteIndex === index
+                          ? "bg-yellow-400 scale-110 shadow-xl"
+                          : "bg-purple-500 hover:bg-purple-600"
+                      }`}
+                    >
+                      <div className={`text-center ${
+                        currentNoteIndex === index ? "text-purple-900" : "text-white"
+                      }`}>
                         <div className="text-2xl font-bold">{bar.note}</div>
                         <div className="text-sm opacity-90">Fret {bar.fret}</div>
                       </div>
-                    </div>
+                    </button>
                     {/* Duration Indicator */}
                     <div className="absolute -bottom-6 left-0 right-0 text-center text-xs text-gray-500">
                       {bar.duration}s
@@ -109,8 +269,8 @@ export default function SheetMusicPage() {
           </div>
 
           {/* Sheet Music Section */}
-          <div className={`p-8 transition-all ${
-            viewMode === "simple" ? "opacity-30 max-h-48 overflow-hidden" : "opacity-100"
+          <div className={`p-8 transition-all relative ${
+            viewMode === "simple" ? "max-h-48 overflow-hidden" : ""
           }`}>
             <h2 className="text-xl font-semibold text-gray-800 mb-6">
               Traditional Notation
@@ -177,10 +337,18 @@ export default function SheetMusicPage() {
             </div>
 
             {viewMode === "simple" && (
-              <div className="absolute inset-0 flex items-center justify-center bg-white/80 backdrop-blur-sm">
-                <p className="text-gray-600 font-medium">
-                  Switch to Sheet Music view to see full notation
-                </p>
+              <div className="absolute inset-0 flex items-center justify-center bg-white/90 backdrop-blur-sm rounded-xl">
+                <div className="text-center">
+                  <p className="text-gray-600 font-medium mb-2">
+                    Switch to Sheet Music view to see full notation
+                  </p>
+                  <button
+                    onClick={() => setViewMode("sheet")}
+                    className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors"
+                  >
+                    View Sheet Music
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -188,11 +356,21 @@ export default function SheetMusicPage() {
 
         {/* Action Buttons */}
         <div className="mt-8 flex gap-4 justify-center">
-          <button className="px-6 py-3 bg-white border-2 border-purple-600 text-purple-600 font-semibold rounded-xl hover:bg-purple-50 transition-colors">
+          <button 
+            onClick={downloadPDF}
+            className="px-6 py-3 bg-white border-2 border-purple-600 text-purple-600 font-semibold rounded-xl hover:bg-purple-50 transition-colors"
+          >
             Download PDF
           </button>
-          <button className="px-6 py-3 bg-purple-600 text-white font-semibold rounded-xl hover:bg-purple-700 transition-colors shadow-lg">
-            Practice Mode
+          <button 
+            onClick={togglePracticeMode}
+            className={`px-6 py-3 font-semibold rounded-xl transition-colors shadow-lg ${
+              isPracticeMode
+                ? "bg-green-600 text-white hover:bg-green-700"
+                : "bg-purple-600 text-white hover:bg-purple-700"
+            }`}
+          >
+            {isPracticeMode ? "Exit Practice Mode" : "Practice Mode"}
           </button>
         </div>
       </div>
